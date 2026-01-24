@@ -1,16 +1,43 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Supabase Image Upload</title>
+  <title>Supabase Image + Content Upload</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 700px;
+      margin: auto;
+    }
+    input, textarea, button {
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 8px;
+    }
+    img {
+      margin-top: 10px;
+      border-radius: 6px;
+    }
+    .post {
+      margin-bottom: 30px;
+    }
+  </style>
 </head>
 <body>
 
-<input type="file" id="file">
-<button id="btn">Upload</button>
+<h2>Create Post</h2>
 
-<br><br>
-<img id="img" width="300">
+<input type="text" id="title" placeholder="Title">
+<input type="text" id="description" placeholder="Short description">
+<textarea id="content" rows="4" placeholder="Full content"></textarea>
+
+<input type="file" id="file">
+<button id="btn">Save Post</button>
+
+<hr>
+
+<h2>Posts</h2>
+<div id="posts"></div>
 
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
@@ -20,31 +47,51 @@ const supabase = createClient(
   "sb_publishable_vEjo3UBjrw96C6svsXyKLA_Qw52WDSq"
 );
 
-// 🔹 LOAD IMAGE ON PAGE REFRESH
-window.onload = async () => {
+// 🔹 Load posts on page load
+window.onload = loadPosts;
+
+async function loadPosts() {
   const { data, error } = await supabase
-    .from("images")
-    .select("url")
-    .order("created_at", { ascending: false })
-    .limit(1);
+    .from("posts")
+    .select("*")
+    .order("created_at", { ascending: false });
 
-  if (data && data.length > 0) {
-    document.getElementById("img").src = data[0].url;
+  if (error) {
+    console.error(error);
+    return;
   }
-};
 
-// 🔹 UPLOAD IMAGE
+  const postsDiv = document.getElementById("posts");
+  postsDiv.innerHTML = "";
+
+  data.forEach(post => {
+    postsDiv.innerHTML += `
+      <div class="post">
+        <h3>${post.title}</h3>
+        <img src="${post.image_url}" width="300">
+        <p><b>${post.description}</b></p>
+        <p>${post.content}</p>
+        <hr>
+      </div>
+    `;
+  });
+}
+
+// 🔹 Save post
 document.getElementById("btn").onclick = async () => {
+  const title = document.getElementById("title").value;
+  const description = document.getElementById("description").value;
+  const content = document.getElementById("content").value;
   const file = document.getElementById("file").files[0];
 
-  if (!file) {
-    alert("Select an image first");
+  if (!title || !description || !content || !file) {
+    alert("Please fill all fields");
     return;
   }
 
   const filePath = `public/${Date.now()}-${file.name}`;
 
-  // Upload to storage
+  // Upload image
   const { error: uploadError } = await supabase
     .storage
     .from("images")
@@ -55,24 +102,35 @@ document.getElementById("btn").onclick = async () => {
     return;
   }
 
-  // Get public URL
+  // Get image URL
   const { data } = supabase
     .storage
     .from("images")
     .getPublicUrl(filePath);
 
-  // Save URL to database 
+  // Save to database
   const { error: dbError } = await supabase
-    .from("images")
-    .insert({ url: data.publicUrl });
+    .from("posts")
+    .insert({
+      title,
+      description,
+      content,
+      image_url: data.publicUrl
+    });
 
   if (dbError) {
     alert(dbError.message);
     return;
   }
 
-  // Show image immediately
-  document.getElementById("img").src = data.publicUrl;
+  // Clear form
+  document.getElementById("title").value = "";
+  document.getElementById("description").value = "";
+  document.getElementById("content").value = "";
+  document.getElementById("file").value = "";
+
+  // Reload posts
+  loadPosts();
 };
 </script>
 
